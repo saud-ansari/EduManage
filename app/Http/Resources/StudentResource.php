@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\Storage;
 
 class StudentResource extends JsonResource
 {
@@ -16,7 +17,9 @@ class StudentResource extends JsonResource
             'phone' => $this->phone,
             'date_of_birth' => $this->date_of_birth,
             'marks' => $this->marks,
-            'profile_image' => $this->profile_image,
+            'profile_image' => $this->profile_image
+                ? Storage::disk('public')->url($this->profile_image)
+                : null,
             'course_id' => $this->course_id,
 
             'course' => $this->whenLoaded('courseDetails', function () {

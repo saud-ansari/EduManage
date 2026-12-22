@@ -61,10 +61,10 @@ class StudentController extends Controller
         return StudentResource::collection($students);
     }
 
-
     // Create a student
     public function store(Request $request)
     {
+        // Validate incoming request
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:students,email',
@@ -72,19 +72,34 @@ class StudentController extends Controller
             'course_id' => 'required|exists:courses,id',
             'marks' => 'required|integer',
             'date_of_birth' => 'nullable|date',
-            'profile_image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048'
+            'profile_image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
+        // Retrieve selected course
         $course = Course::findOrFail($validated['course_id']);
 
+        // Store uploaded profile image
+        if ($request->hasFile('profile_image')) {
+
+            $validated['profile_image'] = $request
+                ->file('profile_image')
+                ->store('students', 'public');
+        }
+
+        // Preserve existing course field behaviour
         $validated['course'] = $course->name;
 
+        // Create student record
         $student = Student::create($validated);
 
-        return (new StudentResource($student->load('courseDetails')))
+        // Return created student
+        return (new StudentResource(
+            $student->load('courseDetails')
+        ))
             ->response()
             ->setStatusCode(201);
     }
+
 
     // Display one student
     public function show(string $id)
@@ -97,29 +112,63 @@ class StudentController extends Controller
     // Update a student
     public function update(Request $request, string $id)
     {
+        // Find the existing student
         $student = Student::findOrFail($id);
 
+        // Validate the submitted information
         $validated = $request->validate([
             'name' => 'sometimes|required|string|max:255',
+
             'email' => 'sometimes|required|email|unique:students,email,' . $student->id,
+
             'phone' => 'sometimes|required|string|max:255',
+
             'course_id' => 'sometimes|required|exists:courses,id',
+
             'marks' => 'sometimes|required|integer',
+
             'date_of_birth' => 'sometimes|nullable|date',
-            'profile_image' => 'sometimes|nullable|image|mimes:jpg,jpeg,png,webp|max:2048'
+
+            'profile_image' => 'sometimes|nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
+        // Update course name when course_id is submitted
         if (isset($validated['course_id'])) {
             $course = Course::findOrFail($validated['course_id']);
+
             $validated['course'] = $course->name;
         }
 
+        // Keep the previous image path
+        $oldImage = $student->profile_image;
+
+        // Upload a replacement image if provided
+        if ($request->hasFile('profile_image')) {
+
+            $newImage = $request->file('profile_image')
+                ->store('students', 'public');
+
+            $validated['profile_image'] = $newImage;
+        }
+
+        // Update student record
         $student->update($validated);
 
+        // Delete previous image only after successful replacement
+        if (
+            !empty($validated['profile_image']) &&
+            $oldImage &&
+            $oldImage !== $validated['profile_image']
+        ) {
+            Storage::disk('public')->delete($oldImage);
+        }
+
+        // Return updated student information
         return new StudentResource(
             $student->fresh('courseDetails')
         );
     }
+
 
     // Delete a student
     public function destroy(string $id)
