@@ -11,14 +11,56 @@ use Illuminate\Http\Request;
 class StudentController extends Controller
 {
     // Display all students
-    public function index()
+    public function index(Request $request)
     {
-        $students = Student::with('courseDetails')
+        // Validate search parameter
+        $validated = $request->validate([
+            'search' => 'nullable|string|max:100',
+        ]);
+
+        // Start student query
+        $query = Student::with('courseDetails');
+
+        // Apply search when a search term is provided
+        if (!empty($validated['search'])) {
+
+            $search = trim($validated['search']);
+
+            $query->where(function ($q) use ($search) {
+
+                // Search student name
+                $q->where('name', 'LIKE', "%{$search}%")
+
+                    // Search email
+                    ->orWhere('email', 'LIKE', "%{$search}%")
+
+                    // Search phone
+                    ->orWhere('phone', 'LIKE', "%{$search}%")
+
+                    // Search related course name
+                    ->orWhereHas('courseDetails', function ($courseQuery) use ($search) {
+
+                        $courseQuery->where(
+                            'name',
+                            'LIKE',
+                            "%{$search}%"
+                        );
+
+                    });
+
+            });
+
+        }
+
+        // Apply sorting and pagination
+        $students = $query
             ->latest()
-            ->paginate(10);
+            ->paginate(4)
+            ->withQueryString();
 
         return StudentResource::collection($students);
     }
+
 
     // Create a student
     public function store(Request $request)
@@ -30,7 +72,7 @@ class StudentController extends Controller
             'course_id' => 'required|exists:courses,id',
             'marks' => 'required|integer',
             'date_of_birth' => 'nullable|date',
-            'profile_image' => 'nullable|string|max:255'
+            'profile_image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048'
         ]);
 
         $course = Course::findOrFail($validated['course_id']);
@@ -64,7 +106,7 @@ class StudentController extends Controller
             'course_id' => 'sometimes|required|exists:courses,id',
             'marks' => 'sometimes|required|integer',
             'date_of_birth' => 'sometimes|nullable|date',
-            'profile_image' => 'sometimes|nullable|string|max:255'
+            'profile_image' => 'sometimes|nullable|image|mimes:jpg,jpeg,png,webp|max:2048'
         ]);
 
         if (isset($validated['course_id'])) {
